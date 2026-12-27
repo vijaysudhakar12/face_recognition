@@ -4,7 +4,11 @@ import numpy as np
 
 data_path = './data/'
 K = 5
-UNKNOWN_THRESHOLD = None   # e.g. 8000; see tuning note below
+
+# Set to a number (e.g. 9000) to label strangers as "Unknown".
+# Leave as None first, run with PRINT_DIST = True, and look at the values for your own face.
+UNKNOWN_THRESHOLD = None
+PRINT_DIST = True
 
 
 def knn(train_x, train_y, test, k=5):
@@ -27,7 +31,7 @@ for fx in sorted(os.listdir(data_path)):
         class_id += 1
 
 if not face_data:
-    raise SystemExit("No .npy files found in ./data/. Run face_data.py first.")
+    raise SystemExit("No .npy files found in ./data/. Run facesDataCollection.py first.")
 
 train_x = np.concatenate(face_data, axis=0)
 train_y = np.concatenate(labels, axis=0)
@@ -39,34 +43,43 @@ face_cascade = cv2.CascadeClassifier(
     cv2.data.haarcascades + 'haarcascade_frontalface_default.xml'
 )
 
-while True:
-    ret, frame = cap.read()
-    if not ret:
-        continue
+print("Click the video window and press 'q' to quit.")
 
-    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-    faces = face_cascade.detectMultiScale(gray, 1.3, 5)
+try:
+    while True:
+        ret, frame = cap.read()
+        if not ret:
+            continue
 
-    for (x, y, w, h) in faces:
-        offset = 5
-        x1, y1 = max(x - offset, 0), max(y - offset, 0)
-        x2 = min(x + w + offset, frame.shape[1])
-        y2 = min(y + h + offset, frame.shape[0])
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        faces = face_cascade.detectMultiScale(gray, 1.3, 5)
 
-        face = cv2.resize(frame[y1:y2, x1:x2], (100, 100))
-        pred, dist = knn(train_x, train_y, face.flatten().astype(np.float32), K)
+        for (x, y, w, h) in faces:
+            offset = 5
+            x1, y1 = max(x - offset, 0), max(y - offset, 0)
+            x2 = min(x + w + offset, frame.shape[1])
+            y2 = min(y + h + offset, frame.shape[0])
 
-        name = names[int(pred)]
-        if UNKNOWN_THRESHOLD is not None and dist > UNKNOWN_THRESHOLD:
-            name = "Unknown"
+            face = cv2.resize(frame[y1:y2, x1:x2], (100, 100))
+            pred, dist = knn(train_x, train_y, face.flatten().astype(np.float32), K)
 
-        cv2.putText(frame, name, (x, y - 10), cv2.FONT_HERSHEY_SIMPLEX,
-                    1, (255, 255, 0), 2, cv2.LINE_AA)
-        cv2.rectangle(frame, (x, y), (x + w, y + h), (0, 255, 255), 2)
+            name = names[int(pred)]
+            if UNKNOWN_THRESHOLD is not None and dist > UNKNOWN_THRESHOLD:
+                name = "Unknown"
 
-    cv2.imshow("Recognition", frame)
-    if cv2.waitKey(1) & 0xFF == ord('q'):
-        break
+            if PRINT_DIST:
+                print(f"{name}: distance = {dist:.0f}")
 
-cap.release()
-cv2.destroyAllWindows()
+            cv2.putText(frame, name, (x, y - 10), cv2.FONT_HERSHEY_SIMPLEX,
+                        1, (255, 255, 0), 2, cv2.LINE_AA)
+            cv2.rectangle(frame, (x, y), (x + w, y + h), (0, 255, 255), 2)
+
+        cv2.imshow("Recognition", frame)
+
+        if cv2.waitKey(1) & 0xFF == ord('q'):
+            break
+except KeyboardInterrupt:
+    pass
+finally:
+    cap.release()
+    cv2.destroyAllWindows()
